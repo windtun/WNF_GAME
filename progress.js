@@ -111,6 +111,8 @@
     { id: 'ccplay', d: 1, text: '玩 1 局暗棋', goal: 1 },
     { id: 'prplay', d: 1, text: '玩 1 局撿紅點', goal: 1 },
     { id: 'ccwin', d: 2, text: '暗棋贏 1 局', goal: 1 },
+    { id: 'xqplay', d: 1, text: '下 1 盤象棋', goal: 1 },
+    { id: 'xqwin', d: 3, text: '象棋贏 1 盤', goal: 1 },
     { id: 'prwin', d: 2, text: '撿紅點拿第一名', goal: 1 },
     { id: 'mjplay', d: 2, text: '打完 1 將麻將', goal: 1 },
     { id: 'win1', d: 2, text: '拿下 1 次第一名', goal: 1 },
@@ -154,7 +156,7 @@
     { id: 'top1', name: '天下第一', desc: '拿下全服第一', cat: 'rank', goal: 1, reward: 3000, val: S => (S.st.bestRank === 1 ? 1 : 0) },
     { id: 'fr10', name: '揪咖王', desc: '跟朋友連線玩 10 局', cat: 'play', goal: 10, reward: 300, val: S => S.st.online },
   ];
-  const newStats = () => ({ byGame: { big2: { g: 0, w: 0, places: [0, 0, 0, 0] }, seven: { g: 0, w: 0, places: [0, 0, 0, 0] }, mj: { g: 0, w: 0, places: [0, 0, 0, 0] }, bk: { g: 0, w: 0, places: [0, 0, 0, 0] }, rm: { g: 0, w: 0, places: [0, 0, 0, 0] }, dc: { g: 0, w: 0, places: [0, 0, 0, 0] }, cc: { g: 0, w: 0, places: [0, 0, 0, 0] }, pr: { g: 0, w: 0, places: [0, 0, 0, 0] } },
+  const newStats = () => ({ byGame: { big2: { g: 0, w: 0, places: [0, 0, 0, 0] }, seven: { g: 0, w: 0, places: [0, 0, 0, 0] }, mj: { g: 0, w: 0, places: [0, 0, 0, 0] }, bk: { g: 0, w: 0, places: [0, 0, 0, 0] }, rm: { g: 0, w: 0, places: [0, 0, 0, 0] }, dc: { g: 0, w: 0, places: [0, 0, 0, 0] }, cc: { g: 0, w: 0, places: [0, 0, 0, 0] }, pr: { g: 0, w: 0, places: [0, 0, 0, 0] }, xq: { g: 0, w: 0, places: [0, 0, 0, 0] } },
     coinsEarned: 0, peakRp: START_RP, bestRank: null, bombs: 0, sevenClean: 0, mjHu: 0, mjTsumo: 0, mjMaxTai: 0, mjBest: null, online: 0, rpHist: [START_RP], h2h: {}, firstDay: null, days: 0, lastDay: null });
 
   function rng(seed) {
@@ -196,7 +198,7 @@
     if (!P.owned.includes('fx_bubble')) P.owned.push('fx_bubble');
     if (!P.equip.fx) P.equip.fx = 'fx_bubble';
     migrate(P);
-    ['bk', 'rm', 'dc', 'cc', 'pr'].forEach(g => { if (!P.st.byGame[g]) P.st.byGame[g] = { g: 0, w: 0, places: [0, 0, 0, 0] }; });
+    ['bk', 'rm', 'dc', 'cc', 'pr', 'xq'].forEach(g => { if (!P.st.byGame[g]) P.st.byGame[g] = { g: 0, w: 0, places: [0, 0, 0, 0] }; });
     const save = () => { try { storage.setItem(KEY, JSON.stringify(P)); } catch (e) {} };
 
     function daily() {
@@ -278,6 +280,7 @@
       if (e.game === 'bk') { bumpTask('bkplay'); if (win) bumpTask('bkwin'); if (e.bkAll) bumpTask('bkall'); }
       if (e.game === 'rm') { bumpTask('rmplay'); if (win) bumpTask('rmwin'); }
       if (e.game === 'mj') bumpTask('mjplay');
+      if (e.game === 'xq') { bumpTask('xqplay'); if (win) bumpTask('xqwin'); }
       if (e.game === 'cc') { bumpTask('ccplay'); if (win) bumpTask('ccwin'); }
       if (e.game === 'pr') { bumpTask('prplay'); if (win) bumpTask('prwin'); }
       if (e.game === 'dc') { bumpTask('dcplay'); if (win) bumpTask('dcwin'); }

@@ -19,6 +19,47 @@
 .cc.tdark{box-shadow:inset 0 0 0 3px #8A3FD6;background:rgba(170,100,255,.25);outline:2px dashed #8A3FD6;outline-offset:-6px}
 .ccrule{text-align:center;font-size:11px;font-weight:700;color:var(--ink-soft);flex:none}
 @media (orientation:landscape) and (max-height:560px){ .ccrule{display:none} }
+
+/* ===== 象棋 ===== */
+#xq{display:none;flex:1;min-height:0;flex-direction:column;gap:6px;padding-block:2px 8px}
+.g-xq #xq{display:flex}
+.g-xq #table,.g-xq #me,.g-xq .actions{display:none}
+.g-xq #game{overflow-y:auto}
+.xqwrap{flex:1 1 0;min-height:240px;container-type:size;display:flex;justify-content:center;align-items:flex-start}
+#xqBoard{position:relative;width:min(100cqw,calc(100cqh * 92 / 102));aspect-ratio:92/102;touch-action:manipulation;cursor:pointer;border-radius:12px;box-shadow:4px 4px 0 var(--ink)}
+#game.myturn #xqBoard{animation:myglow 1.1s ease-in-out infinite}
+.xqlines{position:absolute;inset:0;width:100%;height:100%;display:block}
+.xqlines .xqbg{fill:#F2D9A2;stroke:var(--ink);stroke-width:1.2}
+.xqlines .ln{stroke:#8B5E2A;stroke-width:.45;fill:none;stroke-linecap:round}
+.xqlines .rv{font:700 5px "Noto Serif TC","Noto Sans TC",serif;fill:#8B5E2A;text-anchor:middle;letter-spacing:1px}
+.xqpcs{position:absolute;inset:0}
+.xqc{position:absolute;width:10.4%;aspect-ratio:1;transform:translate(-50%,-50%);display:grid;place-items:center;pointer-events:none}
+.xqp{width:96%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:2px solid var(--ink);background:radial-gradient(circle at 40% 35%,#FFFDF3,#EED9AE);box-shadow:0 2.5px 0 rgba(27,27,58,.45);font-family:"Noto Serif TC","Noto Sans TC",serif;transition:transform .15s}
+.xqp b{font-size:min(5.6cqw,26px);font-weight:900;line-height:1}
+.xqp.red{box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 3.5px #E8A0A3,0 2.5px 0 rgba(27,27,58,.45)}.xqp.red b{color:#D8262E}
+.xqp.blk{box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 3.5px #9AA1AE,0 2.5px 0 rgba(27,27,58,.45)}.xqp.blk b{color:#1B1B3A}
+.xqc.sel .xqp{transform:translateY(-4px) scale(1.1);box-shadow:0 0 0 3px #2B66CF,0 6px 0 rgba(27,27,58,.35)}
+.xqc.tgo:after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:#2BB673;box-shadow:0 0 0 2px #fff,0 0 8px 2px #2BB673;animation:spot 1.1s ease-in-out infinite}
+.xqc.tcap .xqp{box-shadow:0 0 0 3px var(--red),0 0 10px 3px rgba(232,67,63,.7)}
+.xqc.lf:before{content:"";position:absolute;width:40%;height:40%;border:2px dashed rgba(43,102,207,.75);border-radius:50%}
+.xqc.lt .xqp{outline:2.5px solid rgba(255,190,0,.95);outline-offset:1px}
+.xqc.chk .xqp{animation:pulse .6s ease-in-out infinite;box-shadow:0 0 0 3px var(--red),0 0 14px 5px rgba(232,67,63,.85)}
+.xqc.hint{animation:pulse .5s ease-in-out 4}
+.xqp.moved{animation:pop .25s ease-out}
+.chkt{color:var(--red)}
+#xqCaps{display:flex;flex-direction:column;gap:3px;flex:none;font-size:11.5px;font-weight:700}
+#xqCaps>div{display:flex;align-items:center;gap:3px;flex-wrap:wrap;min-height:22px}
+#xqCaps .cl{width:46px;flex:none;color:var(--ink-soft)}
+.xqacts{display:grid;grid-template-columns:1fr;flex:none}
+.xqacts .candy{font-size:15px;padding:11px 4px}
+@media (max-height:660px) and (orientation:portrait){ #xqCaps{display:none} .xqacts .candy{padding:8px 4px} }
+@media (orientation:landscape) and (max-height:560px){
+  .g-xq #game{overflow:hidden}
+  .g-xq #xq{display:grid;grid-template-columns:auto minmax(200px,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"brd ps" "brd caps" "brd tag" "brd acts";column-gap:12px;row-gap:5px;padding-block:0 6px}
+  #xqPlayers{grid-area:ps;flex-wrap:wrap} .xqwrap{grid-area:brd;min-height:0;width:calc((100dvh - 64px) * 92 / 102)} #xqCaps{grid-area:caps} #xqTag{grid-area:tag} .xqacts{grid-area:acts}
+  #xqBoard{width:calc((100dvh - 64px) * 92 / 102)}
+  .xqp b{font-size:calc((100dvh - 64px) * .05)}
+}
 </style>
 <title>牌搭子</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1364,6 +1405,7 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
           <button class="gcard" id="gDC" aria-pressed="false"><i class="gicon"><svg viewBox="0 0 80 52" aria-hidden="true"><path d="M8 44 Q10 22 22 18 L50 18 Q62 22 64 44 Z" fill="#E8433F" stroke="#1B1B3A" stroke-width="2" stroke-linejoin="round"/><rect x="10" y="40" width="52" height="7" rx="3" fill="#B5252B" stroke="#1B1B3A" stroke-width="2"/><g transform="rotate(-12 58 18)"><rect x="47" y="6" width="22" height="22" rx="5" fill="#fff" stroke="#1B1B3A" stroke-width="2"/><circle cx="58" cy="17" r="3.2" fill="#E8433F"/></g><g transform="rotate(10 69 36)"><rect x="59" y="26" width="19" height="19" rx="4.5" fill="#fff" stroke="#1B1B3A" stroke-width="2"/><circle cx="64" cy="31" r="2" fill="#1B1B3A"/><circle cx="73" cy="40" r="2" fill="#1B1B3A"/><circle cx="68.5" cy="35.5" r="2" fill="#1B1B3A"/></g><text x="22" y="36" font-size="13" font-weight="900" fill="#fff" font-family="sans-serif">吹</text></svg></i><b>吹牛骰子</b><span>喊數量、抓吹牛，2～4 人</span></button>
           <button class="gcard" id="gCC" aria-pressed="false"><i class="gicon"><svg viewBox="0 0 80 52" aria-hidden="true"><rect x="4" y="3" width="72" height="46" rx="6" fill="#F1D9A8" stroke="#1B1B3A" stroke-width="2"/><path d="M4 26H76M22 3V49M40 3V49M58 3V49" stroke="#B98A47" stroke-width="1.5"/><circle cx="13" cy="15" r="8" fill="#C9A06A" stroke="#1B1B3A" stroke-width="2"/><circle cx="31" cy="37" r="8" fill="#C9A06A" stroke="#1B1B3A" stroke-width="2"/><circle cx="49" cy="15" r="9" fill="#FFF7E6" stroke="#1B1B3A" stroke-width="2"/><text x="49" y="19.5" font-size="11" font-weight="900" text-anchor="middle" fill="#E8433F">帥</text><circle cx="67" cy="37" r="9" fill="#FFF7E6" stroke="#1B1B3A" stroke-width="2"/><text x="67" y="41.5" font-size="11" font-weight="900" text-anchor="middle" fill="#1B1B3A">車</text></svg></i><b>暗棋</b><span>象棋翻翻棋，固定 2 人</span></button>
           <button class="gcard" id="gPR" aria-pressed="false"><i class="gicon"><svg viewBox="0 0 80 52" aria-hidden="true"><g transform="rotate(-10 24 27)"><rect x="12" y="12" width="22" height="30" rx="4" fill="#fff" stroke="#1B1B3A" stroke-width="2"/><text x="16" y="24" font-size="10" font-weight="700" font-family="Fredoka,sans-serif" fill="#E8433F">3</text><text x="23" y="37" font-size="11" text-anchor="middle" fill="#E8433F">♥</text></g><text x="40" y="32" font-size="14" font-weight="900" text-anchor="middle" fill="#1B1B3A">+</text><g transform="rotate(10 56 27)"><rect x="45" y="12" width="22" height="30" rx="4" fill="#fff" stroke="#1B1B3A" stroke-width="2"/><text x="49" y="24" font-size="10" font-weight="700" font-family="Fredoka,sans-serif" fill="#E8433F">7</text><text x="56" y="37" font-size="11" text-anchor="middle" fill="#E8433F">♦</text></g><circle cx="70" cy="9" r="7" fill="#FFD23F" stroke="#1B1B3A" stroke-width="1.6"/><text x="70" y="12.5" font-size="8" font-weight="900" text-anchor="middle" fill="#1B1B3A">10</text></svg></i><b>撿紅點</b><span>湊 10 點撿紅牌，2～4 人</span></button>
+          <button class="gcard" id="gXQ" aria-pressed="false"><i class="gicon"><svg viewBox="0 0 80 52" aria-hidden="true"><rect x="4" y="3" width="72" height="46" rx="5" fill="#F4DCA6" stroke="#1B1B3A" stroke-width="2"/><g stroke="#9C6B2E" stroke-width="1.3"><path d="M10 9H70M10 21H70M10 31H70M10 43H70M10 9V43M70 9V43M25 9V21M40 9V21M55 9V21M25 31V43M40 31V43M55 31V43M32 31L48 43M48 31L32 43"/></g><text x="40" y="29" font-size="7" text-anchor="middle" fill="#9C6B2E" font-weight="700">楚河　漢界</text><circle cx="22" cy="42" r="8" fill="#FFF7E6" stroke="#1B1B3A" stroke-width="2"/><text x="22" y="46" font-size="10" font-weight="900" text-anchor="middle" fill="#D8262E">帥</text><circle cx="58" cy="10" r="8" fill="#FFF7E6" stroke="#1B1B3A" stroke-width="2"/><text x="58" y="14" font-size="10" font-weight="900" text-anchor="middle" fill="#1B1B3A">將</text><circle cx="40" cy="42" r="7" fill="#FFF7E6" stroke="#1B1B3A" stroke-width="2"/><text x="40" y="45.5" font-size="9" font-weight="900" text-anchor="middle" fill="#D8262E">炮</text></svg></i><b>象棋</b><span>大盤象棋，固定 2 人</span></button>
         </div>
       </div>
       <div class="field">
@@ -1424,7 +1466,7 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
     </div>
     <div class="panel" id="lobbyCtl" hidden>
       <div class="field"><span class="lbl">玩什麼</span>
-        <div class="chips" id="lgChips"><button class="chip" data-g="big2">大老二</button><button class="chip" data-g="seven">排七</button><button class="chip" data-g="mj">麻將</button><button class="chip" data-g="bk">Blokus</button><button class="chip" data-g="rm">拉密</button><button class="chip" data-g="dc">吹牛骰子</button><button class="chip" data-g="cc">暗棋</button><button class="chip" data-g="pr">撿紅點</button></div></div>
+        <div class="chips" id="lgChips"><button class="chip" data-g="big2">大老二</button><button class="chip" data-g="seven">排七</button><button class="chip" data-g="mj">麻將</button><button class="chip" data-g="bk">Blokus</button><button class="chip" data-g="rm">拉密</button><button class="chip" data-g="dc">吹牛骰子</button><button class="chip" data-g="cc">暗棋</button><button class="chip" data-g="pr">撿紅點</button><button class="chip" data-g="xq">象棋</button></div></div>
       <div class="field" id="llField" hidden><span class="lbl">麻將打多久</span>
         <div class="chips" id="llChips"><button class="chip" data-l="one">單局</button><button class="chip" data-l="round">東風圈</button><button class="chip" data-l="full">一將</button></div></div>
       <div class="field" id="lcField" hidden><span class="lbl">暗棋房規（可複選）</span>
@@ -1509,6 +1551,13 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
       <div class="ccacts"><button class="candy sun" id="ccHint">提示</button><button class="candy red" id="ccStop" hidden>停（不連吃了）</button></div>
       <div class="ccrule" id="ccRule"></div>
     </div>
+    <div id="xq">
+      <div class="bkps" id="xqPlayers"></div>
+      <div class="xqwrap"><div id="xqBoard"></div></div>
+      <div class="bktag" id="xqTag"></div>
+      <div id="xqCaps"></div>
+      <div class="xqacts"><button class="candy sun" id="xqHint">提示</button></div>
+    </div>
     <div id="pr">
       <div class="bkps" id="prPlayers"></div>
       <div id="prTable"></div>
@@ -1590,6 +1639,17 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
       ・房規（開局前選，可以都不選）：<br>
       　<b>連吃</b>：吃到子之後，同一顆棋如果還能吃，可以接著吃，想停就按「停」。<br>
       　<b>暗吃</b>：可以直接攻擊旁邊蓋著的棋（炮要隔一顆）。翻開後，是對方而且吃得下就吃掉；吃不下或是自己的棋，就只翻開，這步結束。紫色虛線框是可以暗吃的位置。
+    </p>
+    <p class="note" id="rulesXQ" style="color:var(--ink)" hidden>
+      ・2 人對下，紅棋先走。座位隨機，拿黑棋的人棋盤會轉過來，自己永遠在下面。<br>
+      ・帥將、仕士只能在九宮裡走；相象走田字，不能過河，田字中間有棋就不能走（塞象眼）。<br>
+      ・傌馬走日字，前面貼著有棋就不能走（拐馬腳）；俥車直走不限格數。<br>
+      ・炮包走法跟車一樣，但吃子要隔一顆棋跳過去吃。<br>
+      ・兵卒只能往前一步，過河以後可以往左右走，不能後退。<br>
+      ・兩邊的帥將不能在同一直線上直接見面（中間沒有棋）。<br>
+      ・將死對方，或對方沒有棋可以走（困斃）就贏。連續 60 回合沒人吃子就算和棋。<br>
+      ・每步限時 90 秒，時間到電腦會幫你走一步。<br>
+      ・操作：點自己的棋子，能走的位置會出現綠點、能吃的會有紅框，再點過去就好。
     </p>
     <p class="note" id="rulesPR" style="color:var(--ink)" hidden>
       ・2～4 人，52 張。2 人每人 12 張、3 人 8 張、4 人 6 張，桌上翻開 4 張，其他當牌堆。<br>
@@ -1736,17 +1796,18 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="fx"></div>
 
-<script src="peerjs.min.js?v=202612131420"></script>
-<script src="engine.js?v=202612131420"></script>
-<script src="seven.js?v=202612131420"></script>
-<script src="mahjong.js?v=202612131420"></script>
-<script src="blokus.js?v=202612131420"></script>
-<script src="rummi.js?v=202612131420"></script>
-<script src="dice.js?v=202612131420"></script>
-<script src="darkchess.js?v=202612131420"></script>
-<script src="pickred.js?v=202612131420"></script>
-<script src="progress.js?v=202612131420"></script>
-<script src="app.js?v=202612131420"></script>
+<script src="peerjs.min.js?v=202612201100"></script>
+<script src="engine.js?v=202612201100"></script>
+<script src="seven.js?v=202612201100"></script>
+<script src="mahjong.js?v=202612201100"></script>
+<script src="blokus.js?v=202612201100"></script>
+<script src="rummi.js?v=202612201100"></script>
+<script src="dice.js?v=202612201100"></script>
+<script src="darkchess.js?v=202612201100"></script>
+<script src="pickred.js?v=202612201100"></script>
+<script src="xiangqi.js?v=202612201100"></script>
+<script src="progress.js?v=202612201100"></script>
+<script src="app.js?v=202612201100"></script>
 
 </body>
 </html>

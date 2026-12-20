@@ -1,6 +1,6 @@
 /* 牌搭子：畫面 + 房主（遊戲邏輯在房主手機上跑）+ 連線 */
 (function(){
-const B = window.BigTwo, X = window.Seven, K = window.Blokus, R = window.Rummi, DC = window.Dice, CC = window.DarkChess, PR = window.PickRed;
+const B = window.BigTwo, X = window.Seven, K = window.Blokus, R = window.Rummi, DC = window.Dice, CC = window.DarkChess, PR = window.PickRed, XQ = window.Xiangqi;
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
@@ -121,7 +121,7 @@ function fx(text, soft){
 }
 
 /* ---------- 設定 ---------- */
-const GNAME={big2:'大老二', seven:'排七', mj:'麻將', bk:'Blokus', rm:'拉密', dc:'吹牛骰子', cc:'暗棋', pr:'撿紅點'}, SKEY={big2:'jk_stats', seven:'jk_stats7', mj:'jk_statsmj', bk:'jk_statsbk', rm:'jk_statsrm', dc:'jk_statsdc', cc:'jk_statscc', pr:'jk_statspr'};
+const GNAME={big2:'大老二', seven:'排七', mj:'麻將', bk:'Blokus', rm:'拉密', dc:'吹牛骰子', cc:'暗棋', pr:'撿紅點', xq:'象棋'}, SKEY={big2:'jk_stats', seven:'jk_stats7', mj:'jk_statsmj', bk:'jk_statsbk', rm:'jk_statsrm', dc:'jk_statsdc', cc:'jk_statscc', pr:'jk_statspr', xq:'jk_statsxq'};
 const MJLEN={one:'單局', round:'東風圈', full:'一將'};
 const QS = new URLSearchParams(location.search);
 const MOCK = QS.has('mock');
@@ -271,7 +271,7 @@ function hostDrop(cid, w, left){
 }
 
 function lobbyInfo(){
-  return { code:H.code, type:H.type, n:H.type==='mj'?4:H.type==='cc'?2:H.n, diff:H.diff, mjLen:H.mjLen, ccOpt:H.ccOpt,
+  return { code:H.code, type:H.type, n:H.type==='mj'?4:(H.type==='cc'||H.type==='xq')?2:H.n, diff:H.diff, mjLen:H.mjLen, ccOpt:H.ccOpt,
     seats: H.seats.map((s,i)=>({name:s.name, kind:(s.card&&PAL[s.card.kind])?s.card.kind:HUMAN_KINDS[i], rp:s.card?s.card.rp:null, wins:s.card?s.card.wins:0, host:i===0, fr:s.card?s.card.fr:'none', tt:s.card?s.card.tt:''})) };
 }
 function broadcastLobby(){
@@ -284,12 +284,12 @@ function broadcastLobby(){
 function hostStart(){
   H.seats.forEach(s=>{ if(s.cid===myCid) s.card=Prog.card(); });
   const hs = H.seats.filter(s=>s.human && (s.online || s.cid===myCid));
-  const n = H.type==='mj' ? 4 : H.type==='cc' ? 2 : Math.max(H.n, hs.length);
+  const n = H.type==='mj' ? 4 : (H.type==='cc'||H.type==='xq') ? 2 : Math.max(H.n, hs.length);
   H.seats = hs.map((s,i)=>({...s, kind:(s.card&&PAL[s.card.kind])?s.card.kind:HUMAN_KINDS[i]}))
     .concat(BOTS.slice(0, n-hs.length).map(([name,kind])=>({name, kind, human:false, online:true})));
   // 每局重新抽座位：誰先、坐哪、Blokus 拿什麼顏色、麻將誰坐東都不固定
   for(let i=H.seats.length-1;i>0;i--){ const j=rnd(i+1); [H.seats[i],H.seats[j]]=[H.seats[j],H.seats[i]]; }
-  H.S = H.type==='mj' ? MJ.newMatch(H.mjLen) : H.type==='bk' ? K.newGame(n) : H.type==='rm' ? R.newGame(n) : H.type==='dc' ? DC.newGame(n) : H.type==='cc' ? CC.newGame(H.ccOpt) : H.type==='pr' ? PR.newGame(n) : H.type==='seven' ? X.newGame(n) : B.newGame(n);
+  H.S = H.type==='mj' ? MJ.newMatch(H.mjLen) : H.type==='bk' ? K.newGame(n) : H.type==='rm' ? R.newGame(n) : H.type==='dc' ? DC.newGame(n) : H.type==='cc' ? CC.newGame(H.ccOpt) : H.type==='xq' ? XQ.newGame() : H.type==='pr' ? PR.newGame(n) : H.type==='seven' ? X.newGame(n) : B.newGame(n);
   H.lastKey = null;
   H.started = true; H.gid++; H.ev = {seq:0};
   hostSchedule(true);
@@ -309,11 +309,12 @@ function viewFor(si){
   const S=H.S;
   const V = { type:H.type, gid:H.gid, n:S.n, me:si, turn:S.turn, over:S.over, ver:S.ver, ev:H.ev,
     players: H.seats.map(s=>({name:s.name, kind:s.kind, bot:!s.human, online:s.online, wait:graceLeft(s)>0, rp:s.card?s.card.rp:null, fr:s.card?s.card.fr:'none', tt:s.card?s.card.tt:''})),
-    hand: (H.type==='bk'||H.type==='cc') ? [] : (H.type==='rm' ? S.racks : H.type==='dc' ? S.dice : S.hands)[si].slice(),
-    counts: H.type==='bk' ? S.left.map(l=>l.reduce((a,pc)=>a+K.SIZE[pc],0)) : H.type==='cc' ? [0,1].map(i=>S.color[i]==null?16:CC.remaining(S,S.color[i])) : (H.type==='rm' ? S.racks : H.type==='dc' ? S.dice : S.hands).map(h=>h.length), order: S.order.slice(),
+    hand: (H.type==='bk'||H.type==='cc'||H.type==='xq') ? [] : (H.type==='rm' ? S.racks : H.type==='dc' ? S.dice : S.hands)[si].slice(),
+    counts: H.type==='bk' ? S.left.map(l=>l.reduce((a,pc)=>a+K.SIZE[pc],0)) : H.type==='cc' ? [0,1].map(i=>S.color[i]==null?16:CC.remaining(S,S.color[i])) : H.type==='xq' ? [0,1].map(i=>S.board.filter(x=>x&&XQ.col(x)===S.side[i]).length) : (H.type==='rm' ? S.racks : H.type==='dc' ? S.dice : S.hands).map(h=>h.length), order: S.order.slice(),
     timed: !!H.deadline, left: H.deadline ? Math.max(0, H.deadline-Date.now()) : 0, online: H.online };
   if(H.type==='mj') Object.assign(V, mjView(si));
   else if(H.type==='bk') Object.assign(V, {N:S.N, duo:S.duo, starts:S.starts, board:S.board, pieces:S.left, first:S.first, out:S.out, last:S.last, score:S.score, status:S.status});
+  else if(H.type==='xq') Object.assign(V, {board:S.board.slice(), side:S.side.slice(), last:S.last, check:S.check, idle:S.idle, captured:S.captured, status:S.status.slice(), reason:S.reason, draw:!!S.draw});
   else if(H.type==='cc') Object.assign(V, {board:S.board.map(x=>x?(x.up?{t:x.t,c:x.c,up:true}:{up:false}):null), color:S.color.slice(), last:S.last, idle:S.idle, captured:S.captured, status:S.status.slice(), reason:S.reason, chain:S.chain==null?null:S.chain, opt:S.opt||{}});
   else if(H.type==='pr') Object.assign(V, {table:S.table.slice(), pile:S.pile.length, taken:S.taken.map(t=>t.length), pts:S.taken.map((_,i)=>PR.scoreOf(S,i)), takenAll:S.taken, last:S.last, status:S.status.slice(), score:S.score});
   else if(H.type==='dc') Object.assign(V, {lives:S.lives.slice(), bid:S.bid, ones:S.ones, phase:S.phase, status:S.status.slice(), round:S.round,
@@ -348,7 +349,7 @@ function hostSchedule(first){
   if(!s.human || !s.online){
     H.timer=setTimeout(()=>{ if(guard()) botMove(false); }, (first?1300:0) + (s.human?1000:(H.type==='bk'||H.type==='rm')?350+Math.random()*350:650+Math.random()*500));
   } else if(H.online && humans().length>1){
-    const ms = (H.type==='rm' ? 60000 : TURN_MS) + (first?1500:0);
+    const ms = (H.type==='rm' ? 60000 : H.type==='xq' ? (MOCK&&QS.has('fast')?TURN_MS:90000) : TURN_MS) + (first?1500:0);
     H.deadline = Date.now() + ms;
     H.timer=setTimeout(()=>{ if(guard()) botMove(true); }, ms);
   }
@@ -370,6 +371,8 @@ function botMove(timeout){
     if(m.t==='draw'){ applyAct(si, {k:'draw'}); return; }
     hostPeek(si, {table:m.table, drag:null});
     later(1100, ()=>applyAct(si, {k:'commit', table:m.table}));
+  } else if(H.type==='xq'){
+    const m=XQ.aiChoose(S, si, diff); if(m) applyAct(si, {k:'xq', from:m.from, to:m.to});
   } else if(H.type==='cc'){
     const m=CC.aiChoose(S, si, diff); if(m) applyAct(si, {k:'cc', m});
   } else if(H.type==='pr'){
@@ -400,6 +403,8 @@ function applyAct(si, a){
   } else if(H.type==='rm'){
     if(a.k==='draw'){ r=R.draw(S,si); ev.k='draw'; }
     else { r=R.commit(S, si, a.table); ev.k='play'; ev.n=r.n; ev.win=r.win; }
+  } else if(H.type==='xq'){
+    r=XQ.act(S, si, {from:a.from|0, to:a.to|0}); if(!r.err){ ev.k = r.info.cap ? 'cap' : 'move'; ev.check=r.info.check; ev.cap=r.info.cap||0; ev.from=a.from|0; ev.to=a.to|0; }
   } else if(H.type==='cc'){
     const m=a.m||{}; const mm = m.k==='stop' ? {k:'stop'} : m.k==='flip' ? {k:'flip', i:m.i|0} : {k:'move', from:m.from|0, to:m.to|0};
     r=CC.act(S, si, mm); if(!r.err){ ev.k = mm.k==='stop' ? 'stop' : mm.k==='flip' ? 'flip' : r.info.dark ? (r.info.ok?'darkok':'darkfail') : r.info.cap ? 'cap' : 'move'; ev.info=r.info; }
@@ -599,9 +604,9 @@ function thImpact(it, at, by, to){
     toast(`${V.players[by].name} 對你丟了${TH[it].n} ${TH_ICON[it]}`, 1800); }
 }
 function thTargetEl(pi){
-  const V=C.V; if(pi===V.me) return V.type==='mj' ? $('mjMeInfo').querySelector('.av') : (['bk','rm','dc','cc','pr'].includes(V.type)) ? $(V.type+'Players').children[pi] : $('meAv');
+  const V=C.V; if(pi===V.me) return V.type==='mj' ? $('mjMeInfo').querySelector('.av') : (['bk','rm','dc','cc','pr','xq'].includes(V.type)) ? $(V.type+'Players').children[pi] : $('meAv');
   if(V.type==='mj'){ const e=$('mjo'+pi); return e && (e.querySelector('.av')||e); }
-  if(['bk','rm','dc','cc','pr'].includes(V.type)) return $(V.type+'Players').children[pi];
+  if(['bk','rm','dc','cc','pr','xq'].includes(V.type)) return $(V.type+'Players').children[pi];
   const e=$('seat'+D(pi)); return e && (e.querySelector('.av')||e);
 }
 // 點別人的頭像 → 選要丟什麼
@@ -771,7 +776,7 @@ function applyView(V){
     C.lastSeq=V.ev.seq;
     if(V.ev.by===V.me){ C.sel=[]; C.hint=-1; C.qt=null; }
   }
-  if(!fresh && V.turn===V.me && prevTurn!==V.me && !V.over && !(V.type==='dc' && V.phase!=='bid')){ Snd.turn(); if(V.type==='bk'||V.type==='rm') turnBanner(); if(V.type==='dc'||V.type==='cc'||V.type==='pr'){ try{ navigator.vibrate&&navigator.vibrate(30); }catch(e){} } }
+  if(!fresh && V.turn===V.me && prevTurn!==V.me && !V.over && !(V.type==='dc' && V.phase!=='bid')){ Snd.turn(); if(V.type==='bk'||V.type==='rm') turnBanner(); if(V.type==='dc'||V.type==='cc'||V.type==='pr'||V.type==='xq'){ try{ navigator.vibrate&&navigator.vibrate(30); }catch(e){} } }
   if(!fresh && V.type==='mj' && V.claim && V.claim.mine && !V.claim.answered && !(C.claimSeen===V.claim.tile+'|'+V.ver)){ C.claimSeen=V.claim.tile+'|'+V.ver; Snd.turn(); }
   if(V.type==='mj'){
     if(V.phase==='over' && V.result && V.result.type==='win' && V.result.winner===V.me){
@@ -789,6 +794,7 @@ function playEv(ev){
   if(C.V && C.V.type==='mj'){ mjEv(ev); return; }
   if(C.V && C.V.type==='dc'){ dcEv(ev); return; }
   if(C.V && C.V.type==='cc'){ ccEv(ev); return; }
+  if(C.V && C.V.type==='xq'){ xqEv(ev); return; }
   if(C.V && C.V.type==='pr'){ prEv(ev); return; }
   if(C.V && (C.V.type==='bk' || C.V.type==='rm')){
     if(ev.k==='pass'||ev.k==='draw'){ Snd.pass(); return; }
@@ -836,6 +842,7 @@ function announceSeats(V){
   else if(V.type==='mj'){ const order=[0,1,2,3].map(k=>(V.dealer+k)%4); msg='抓位：'+order.map((i,k)=>`${'東南西北'[k]} ${nm(i)}`).join('、')+`，${nm(V.dealer)}當莊`; }
   else if(V.type==='rm'){ msg=`抽順序：${nm(V.turn)} 先出`; }
   else if(V.type==='dc'){ msg=`抽到 ${nm(V.turn)} 先喊`; }
+  else if(V.type==='xq'){ msg=`抽座位：${nm(XQ.seatOfColor(V,0))} 拿紅棋先走`; }
   else if(V.type==='cc'){ msg=`抽到 ${nm(V.turn)} 先翻，翻到什麼顏色就是那一方`; }
   else if(V.type==='pr'){ msg=`抽到 ${nm(V.turn)} 先出`; }
   if(msg) toast(msg, 3200);
@@ -855,6 +862,7 @@ function render(first){
   if(V.type==='rm'){ renderRM(); tick(); return; }
   if(V.type==='dc'){ renderDC(); tick(); return; }
   if(V.type==='cc'){ renderCC(); tick(); return; }
+  if(V.type==='xq'){ renderXQ(); tick(); return; }
   if(V.type==='pr'){ renderPR(); tick(); return; }
   if(V.type==='seven') render7(); else render2();
   renderHand(first);
@@ -1122,7 +1130,7 @@ function seatRect(pi){
     if(V.type==='mj') el = me ? ($('mjMeInfo').querySelector('.av')||$('mjMeInfo')) : $('mjo'+pi);
     else if(V.type==='bk') el = $('bkPlayers').children[pi];
     else if(V.type==='rm') el = $('rmPlayers').children[pi];
-    else if(V.type==='dc'||V.type==='cc'||V.type==='pr') el = $(V.type+'Players').children[pi];
+    else if(V.type==='dc'||V.type==='cc'||V.type==='pr'||V.type==='xq') el = $(V.type+'Players').children[pi];
     else el = me ? $('me').querySelector('.meinfo .av') : $('seat'+D(pi));
     if(el && el.querySelector && !me && el.querySelector('.av')) el = el.querySelector('.av') || el;
   }
@@ -1244,7 +1252,7 @@ function finish(){
       const st2=store.get(SKEY[V.type],{})[nm];
       $('resSub').textContent = st2 ? `${GNAME[V.type]}累計 ${st2.games} 局，第一名 ${st2.places[0]} 次` : '';
       $('resList').innerHTML = C.V.order.map((pi,k)=>{ const p=C.V.players[pi];
-        return `<div class="rk p${k+1} ${pi===C.V.me?'me':''}"><span class="no">${k+1}</span><div class="av${frC(p)}">${avatar(p.kind)}</div><span class="nm">${esc(p.name)}${ttB(p)}</span>${C.V.type==='mj'?`<span class="stat">${C.V.scores[pi]>0?'+':''}${C.V.scores[pi]} 分</span>`:''}${C.V.type==='bk'&&C.V.score?`<span class="stat">${C.V.score[pi]>0?'+':''}${C.V.score[pi]} 分 · 剩 ${C.V.pieces[pi].length} 塊</span>`:''}${C.V.type==='rm'&&C.V.score?`<span class="stat">剩 ${C.V.counts[pi]} 張 · ${C.V.score[pi]} 點</span>`:''}${C.V.type==='pr'&&C.V.score?`<span class="stat">${C.V.score[pi]} 分 · 撿 ${C.V.taken[pi]} 張</span>`:''}${C.V.type==='cc'?`<span class="stat">剩 ${C.V.counts[pi]} 子</span>`:''}${C.V.type==='dc'?`<span class="stat">${C.V.lives[pi]>0?'❤'.repeat(C.V.lives[pi]):'出局'}</span>`:''}${C.V.type==='seven'&&C.V.score?`<span class="stat">蓋 ${C.V.covN[pi]} 張 · ${C.V.score[pi]} 點</span>`:''}</div>${C.V.type==='seven'&&C.V.covAll&&C.V.covAll[pi].length?`<div class="rcov">${covCards(C.V.covAll[pi])}</div>`:''}`; }).join('');
+        return `<div class="rk p${k+1} ${pi===C.V.me?'me':''}"><span class="no">${k+1}</span><div class="av${frC(p)}">${avatar(p.kind)}</div><span class="nm">${esc(p.name)}${ttB(p)}</span>${C.V.type==='mj'?`<span class="stat">${C.V.scores[pi]>0?'+':''}${C.V.scores[pi]} 分</span>`:''}${C.V.type==='bk'&&C.V.score?`<span class="stat">${C.V.score[pi]>0?'+':''}${C.V.score[pi]} 分 · 剩 ${C.V.pieces[pi].length} 塊</span>`:''}${C.V.type==='rm'&&C.V.score?`<span class="stat">剩 ${C.V.counts[pi]} 張 · ${C.V.score[pi]} 點</span>`:''}${C.V.type==='pr'&&C.V.score?`<span class="stat">${C.V.score[pi]} 分 · 撿 ${C.V.taken[pi]} 張</span>`:''}${C.V.type==='cc'?`<span class="stat">剩 ${C.V.counts[pi]} 子</span>`:''}${C.V.type==='xq'?`<span class="stat">${C.V.draw?'和棋 · ':''}剩 ${C.V.counts[pi]} 子</span>`:''}${C.V.type==='dc'?`<span class="stat">${C.V.lives[pi]>0?'❤'.repeat(C.V.lives[pi]):'出局'}</span>`:''}${C.V.type==='seven'&&C.V.score?`<span class="stat">蓋 ${C.V.covN[pi]} 張 · ${C.V.score[pi]} 點</span>`:''}</div>${C.V.type==='seven'&&C.V.covAll&&C.V.covAll[pi].length?`<div class="rcov">${covCards(C.V.covAll[pi])}</div>`:''}`; }).join('');
       const isHost = C.mode==='host', online = isHost ? H.online : true;
       $('btnAgain').hidden = !isHost; $('btnRoom').hidden = !(isHost && online);
       $('btnHome').textContent = online ? '離開房間' : '回大廳';
@@ -1745,7 +1753,7 @@ function renderStats(){
   <span class="lbl">積分走勢（最近 ${st.rpHist.length} 局）</span>
   <div class="stcard">${sparkSVG(st.rpHist)}</div>
   <span class="lbl">各遊戲</span>
-  <div class="stgames">${['big2','seven','mj','bk','rm','dc','cc','pr'].map(g=>{ const b=G[g]||{g:0,w:0,places:[0,0,0,0]}, tot=b.places.reduce((a,c)=>a+c,0)||1;
+  <div class="stgames">${['big2','seven','mj','bk','rm','dc','cc','pr','xq'].map(g=>{ const b=G[g]||{g:0,w:0,places:[0,0,0,0]}, tot=b.places.reduce((a,c)=>a+c,0)||1;
     return `<div class="stg"><b>${GLABEL[g]}</b><span class="wr">${pct(b.w,b.g)}</span><small>${b.g} 局 · ${b.w} 勝</small>
       <div class="plbar">${b.places.map((v,i)=>v?`<i class="p${i}" style="flex:${v}" title="第 ${i+1} 名 ${v} 次"></i>`:'').join('')||'<i class="p9" style="flex:1"></i>'}</div></div>`; }).join('')}</div>
   <div class="pllegend"><span><i class="p0"></i>第 1</span><span><i class="p1"></i>第 2</span><span><i class="p2"></i>第 3</span><span><i class="p3"></i>第 4</span></div>
@@ -2329,6 +2337,64 @@ function ccEv(ev){
 }
 const VAL_CC = x => CC.VAL[x.t];
 
+/* ================= 象棋 ================= */
+function xqFlip(){ const V=C.V; return V.side[V.me]===1; } // 拿黑棋的人，棋盤轉過來讓自己在下面
+function xqView(i){ return xqFlip() ? 89-i : i; }
+function xqBoardSVG(){
+  // 9×10 交叉點，格子 10 單位；外框留 6
+  let g='';
+  for(let r=0;r<10;r++) g+=`<line x1="6" y1="${6+r*10}" x2="86" y2="${6+r*10}"/>`;
+  for(let c=0;c<9;c++){ if(c===0||c===8) g+=`<line x1="${6+c*10}" y1="6" x2="${6+c*10}" y2="96"/>`; else g+=`<line x1="${6+c*10}" y1="6" x2="${6+c*10}" y2="46"/><line x1="${6+c*10}" y1="56" x2="${6+c*10}" y2="96"/>`; }
+  g+=`<line x1="36" y1="6" x2="56" y2="26"/><line x1="56" y1="6" x2="36" y2="26"/><line x1="36" y1="76" x2="56" y2="96"/><line x1="56" y1="76" x2="36" y2="96"/>`;
+  // 炮、兵位的小記號
+  const mk=(c,r)=>{ const x=6+c*10, y=6+r*10, d=1.4, l=2.6; let s=''; [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sy])=>{ const X0=x+sx*d, Y0=y+sy*d; if(X0<6||X0>86) return; s+=`<path d="M${X0+sx*l} ${Y0}H${X0}V${Y0+sy*l}"/>`; }); return s; };
+  [[1,2],[7,2],[1,7],[7,7],[0,3],[2,3],[4,3],[6,3],[8,3],[0,6],[2,6],[4,6],[6,6],[8,6]].forEach(([c,r])=>g+=mk(c,r));
+  return `<svg viewBox="0 0 92 102" class="xqlines" aria-hidden="true"><rect x="1" y="1" width="90" height="100" rx="3" class="xqbg"/><g class="ln">${g}</g><text x="26" y="53.6" class="rv">楚 河</text><text x="66" y="53.6" class="rv">漢 界</text></svg>`;
+}
+function xqMoves(from){ const V=C.V; const ms=XQ.legalMoves(V.board.slice(), V.side[V.me]); return ms.filter(m=>(m>>7)===from).map(m=>m&127); }
+function renderXQ(){
+  const V=C.V, me=V.me, myTurn=V.turn===me && !V.over, myCol=V.side[me];
+  $('game').classList.toggle('myturn', myTurn); $('game').classList.toggle('waiting', !myTurn && !V.over);
+  if(!C.xq || C.xq.ver!==V.ver){ C.xq={ver:V.ver, sel:null}; }
+  if(!myTurn) C.xq.sel=null;
+  $('xqPlayers').innerHTML = V.players.map((p,i)=>{ const c=V.side[i];
+    return `<div class="bkp ${V.turn===i&&!V.over?'turn':''} ${i===me?'me':''}" style="--pc:${c?'#1B1B3A':'#E8433F'}">
+    <span class="bkav">${avatar(p.kind)}</span><span class="bkn">${esc(i===me?'我':p.name)}</span>
+    <span class="bkc">${c?'黑棋':'紅棋'} · 剩 ${V.counts[i]} 子</span>${V.status[i]?`<em>${esc(V.status[i])}</em>`:''}${seatTail(V,i)}</div>`; }).join('');
+  if(!$('xqBoard').dataset.ready){ $('xqBoard').innerHTML = xqBoardSVG()+'<div class="xqpcs"></div>'; $('xqBoard').dataset.ready='1'; }
+  const tg = C.xq.sel!=null ? new Set(xqMoves(C.xq.sel)) : new Set();
+  const L=V.last, kc = V.check ? V.board.findIndex(x=>x===V.side[V.turn]*8+XQ.K) : -1;
+  let h='';
+  for(let i=0;i<90;i++){ const v=xqView(i), r=Math.floor(v/9), c=v%9, x=V.board[i];
+    const cls=[]; if(L && (L.from===i||L.to===i)) cls.push(L.from===i?'lf':'lt'); if(C.xq.sel===i) cls.push('sel'); if(tg.has(i)) cls.push(x?'tcap':'tgo'); if(i===kc) cls.push('chk');
+    if(!x && !cls.length) continue;
+    h+=`<div class="xqc ${cls.join(' ')}" data-i="${i}" style="left:${(6+c*10)/92*100}%;top:${(6+r*10)/102*100}%">${x?`<span class="xqp ${XQ.col(x)?'blk':'red'} ${L&&L.to===i?'moved':''}"><b>${XQ.NAME[XQ.col(x)][XQ.typ(x)]}</b></span>`:''}</div>`; }
+  $('xqBoard').querySelector('.xqpcs').innerHTML=h;
+  const capRow = pi => (V.captured[pi]||[]).map(x=>`<span class="ccp ${XQ.col(x)?'blk':'red'} cm"><b>${XQ.NAME[XQ.col(x)][XQ.typ(x)]}</b></span>`).join('');
+  $('xqCaps').innerHTML = `<div><span class="cl">我吃掉</span>${capRow(me)||'<i class="note">還沒有</i>'}</div><div><span class="cl">被吃掉</span>${capRow(1-me)||'<i class="note">還沒有</i>'}</div>`;
+  const tag = V.over ? (V.reason||'這盤結束') : myTurn ? (V.check ? '<b class="chkt">被將軍了！</b>快解圍' : C.xq.sel!=null ? (tg.size?'點亮起來的點走過去':'這顆現在不能走，換一顆') : `你是${myCol?'黑':'紅'}棋，點自己的棋子再點要去的位置`) : `等 ${esc(V.players[V.turn].name)} 想棋…`;
+  $('xqTag').innerHTML = tag + (V.idle>=90&&!V.over?` · <span class="prep">再 ${(XQ.IDLE_MAX-V.idle)} 步沒吃子就和棋</span>`:'') + (myTurn&&V.timed?' <span class="tleft"></span>':'');
+  $('xqHint').disabled=!myTurn;
+}
+$('xqBoard').addEventListener('click', e=>{
+  const V=C&&C.V; if(!V||V.type!=='xq'||V.turn!==V.me||V.over) return;
+  const rc=$('xqBoard').getBoundingClientRect(), px=(e.clientX-rc.left)/rc.width*92, py=(e.clientY-rc.top)/rc.height*102;
+  const c=Math.round((px-6)/10), r=Math.round((py-6)/10); if(c<0||c>8||r<0||r>9) return;
+  const i=xqView(r*9+c), x=V.board[i], myCol=V.side[V.me];
+  if(C.xq.sel!=null && xqMoves(C.xq.sel).includes(i)){ const f=C.xq.sel; C.xq.sel=null; sendAct({k:'xq', from:f, to:i}); return; }
+  if(x && XQ.col(x)===myCol){ C.xq.sel = C.xq.sel===i ? null : i; Snd.tap(); renderXQ(); return; }
+  if(C.xq.sel!=null){ toast(x?'吃不到這顆':'這顆棋走不到那裡'); return; }
+});
+$('xqHint').addEventListener('click', ()=>{ const V=C.V; const S={board:V.board, side:V.side, turn:V.me, over:false};
+  const m=XQ.aiChoose(S, V.me, 'hard'); if(!m) return; C.xq.sel=m.from; renderXQ(); toast('建議走亮起來的這步');
+  setTimeout(()=>{ const el=$('xqBoard').querySelector(`.xqc[data-i="${m.to}"]`); if(el){ el.classList.add('hint'); } }, 30); });
+function xqEv(ev){
+  const V=C.V;
+  if(ev.k==='cap'){ Snd.play(); const x=ev.cap; if(x && XQ.typ(x)===XQ.R) fx(`吃${XQ.NAME[XQ.col(x)][XQ.typ(x)]}！`, true); }
+  else { try{ Snd.tone(330,.05,{type:'square',vol:.05}); Snd.tone(196,.07,{type:'triangle',vol:.06,at:.04}); }catch(e){} }
+  if(ev.check && !V.over){ setTimeout(()=>{ fx('將軍！'); try{ navigator.vibrate&&navigator.vibrate([50,40,50]); }catch(e){} }, 120); }
+}
+
 /* ================= 撿紅點 ================= */
 function renderPR(){
   const V=C.V, me=V.me, myTurn=V.turn===me && !V.over;
@@ -2374,8 +2440,8 @@ function prEv(ev){
 function syncChips(){
   document.querySelectorAll('#nChips .chip').forEach(b=>b.setAttribute('aria-pressed', +b.dataset.n===prefs.n));
   document.querySelectorAll('#dChips .chip').forEach(b=>b.setAttribute('aria-pressed', b.dataset.d===prefs.diff));
-  $('gBig2').setAttribute('aria-pressed', prefs.game==='big2'); $('gSeven').setAttribute('aria-pressed', prefs.game==='seven'); $('gMJ').setAttribute('aria-pressed', prefs.game==='mj'); $('gBK').setAttribute('aria-pressed', prefs.game==='bk'); $('gRM').setAttribute('aria-pressed', prefs.game==='rm'); $('gDC').setAttribute('aria-pressed', prefs.game==='dc'); $('gCC').setAttribute('aria-pressed', prefs.game==='cc'); $('gPR').setAttribute('aria-pressed', prefs.game==='pr');
-  document.querySelectorAll('#nChips .chip').forEach(b=>{ b.disabled = prefs.game==='mj'||prefs.game==='cc'; if(prefs.game==='mj') b.setAttribute('aria-pressed', b.dataset.n==='4'); if(prefs.game==='cc') b.setAttribute('aria-pressed', b.dataset.n==='2'); });
+  $('gBig2').setAttribute('aria-pressed', prefs.game==='big2'); $('gSeven').setAttribute('aria-pressed', prefs.game==='seven'); $('gMJ').setAttribute('aria-pressed', prefs.game==='mj'); $('gBK').setAttribute('aria-pressed', prefs.game==='bk'); $('gRM').setAttribute('aria-pressed', prefs.game==='rm'); $('gDC').setAttribute('aria-pressed', prefs.game==='dc'); $('gCC').setAttribute('aria-pressed', prefs.game==='cc'); $('gPR').setAttribute('aria-pressed', prefs.game==='pr'); $('gXQ').setAttribute('aria-pressed', prefs.game==='xq');
+  document.querySelectorAll('#nChips .chip').forEach(b=>{ b.disabled = prefs.game==='mj'||prefs.game==='cc'||prefs.game==='xq'; if(prefs.game==='mj') b.setAttribute('aria-pressed', b.dataset.n==='4'); if(prefs.game==='cc'||prefs.game==='xq') b.setAttribute('aria-pressed', b.dataset.n==='2'); });
   document.querySelectorAll('#mlChips .chip').forEach(b=>b.setAttribute('aria-pressed', b.dataset.l===prefs.mjLen));
   $('mlField').hidden = prefs.game!=='mj';
   $('ccField').hidden = prefs.game!=='cc';
@@ -2409,7 +2475,7 @@ function showLobby(L){
   $('lobbySeats').innerHTML = html;
   $('lobbyCtl').hidden=false;
   document.querySelectorAll('#lgChips .chip').forEach(b=>{ b.setAttribute('aria-pressed', b.dataset.g===L.type); b.disabled=!isHost; });
-  document.querySelectorAll('#lnChips .chip').forEach(b=>{ b.setAttribute('aria-pressed', +b.dataset.n===n); b.disabled=!isHost || +b.dataset.n<hs.length || L.type==='mj' || L.type==='cc'; });
+  document.querySelectorAll('#lnChips .chip').forEach(b=>{ b.setAttribute('aria-pressed', +b.dataset.n===n); b.disabled=!isHost || +b.dataset.n<hs.length || L.type==='mj' || L.type==='cc' || L.type==='xq'; });
   document.querySelectorAll('#llChips .chip').forEach(b=>{ b.setAttribute('aria-pressed', b.dataset.l===L.mjLen); b.disabled=!isHost; });
   $('llField').hidden = L.type!=='mj';
   $('lcField').hidden = L.type!=='cc';
@@ -2429,6 +2495,7 @@ $('lnChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); i
 $('llChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b||!H||H.started) return; H.mjLen=b.dataset.l; prefs.mjLen=H.mjLen; Snd.tap(); broadcastLobby(); });
 $('ldChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b||!H||H.started) return; H.diff=b.dataset.d; prefs.diff=H.diff; Snd.tap(); broadcastLobby(); });
 $('btnGo').addEventListener('click', ()=>{ if(!H) return;
+  if(H.type==='xq' && humans().length>2){ toast('象棋只能 2 個人下，房間裡人太多了，換別的遊戲吧'); Snd.err(); return; }
   if(H.type==='cc' && humans().length>2){ toast('暗棋只能 2 個人玩，房間裡人太多了，換別的遊戲吧'); Snd.err(); return; } store.set('jk_prefs',prefs); Snd.init(); hostStart(); });
 $('btnCopy').addEventListener('click', ()=>{
   const link=inviteLink(), t=`【牌搭子】來玩${GNAME[H?H.type:prefs.game]}！房號 ${C.code}\n點連結直接進房：${link}`;
@@ -2531,12 +2598,13 @@ $('gBK').addEventListener('click',()=>{ prefs.game='bk'; syncChips(); Snd.init()
 $('gRM').addEventListener('click',()=>{ prefs.game='rm'; syncChips(); Snd.init(); Snd.tap(); });
 $('gDC').addEventListener('click',()=>{ prefs.game='dc'; syncChips(); Snd.init(); Snd.tap(); });
 $('gCC').addEventListener('click',()=>{ prefs.game='cc'; syncChips(); Snd.init(); Snd.tap(); });
+$('gXQ').addEventListener('click',()=>{ prefs.game='xq'; syncChips(); Snd.init(); Snd.tap(); });
 $('gPR').addEventListener('click',()=>{ prefs.game='pr'; syncChips(); Snd.init(); Snd.tap(); });
 $('ccChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b) return; prefs.ccOpt[b.dataset.o]=!prefs.ccOpt[b.dataset.o]; store.set('jk_prefs',prefs); syncChips(); Snd.init(); Snd.tap(); });
 $('lcChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b||!H||H.started) return; const o=b.dataset.o; H.ccOpt=Object.assign({}, H.ccOpt||{}); H.ccOpt[o]=!H.ccOpt[o]; prefs.ccOpt=Object.assign({}, H.ccOpt); store.set('jk_prefs',prefs); Snd.tap(); broadcastLobby(); });
 $('mlChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b) return; prefs.mjLen=b.dataset.l; syncChips(); Snd.init(); Snd.tap(); });
 ['btnSound1','btnSound2'].forEach(id=>$(id).addEventListener('click',()=>{ Snd.on=!Snd.on; store.set('jk_sound',Snd.on); Snd.init(); soundLabel(); Snd.tap(); }));
-$('btnRules').addEventListener('click',()=>{ const g=C&&C.V?C.V.type:prefs.game; $('rulesTitle').textContent=GNAME[g]+'規則'; $('rules2').hidden=g!=='big2'; $('rules7').hidden=g!=='seven'; $('rulesMJ').hidden=g!=='mj'; $('rulesBK').hidden=g!=='bk'; $('rulesRM').hidden=g!=='rm'; $('rulesDC').hidden=g!=='dc'; $('rulesCC').hidden=g!=='cc'; $('rulesPR').hidden=g!=='pr'; $('rules').hidden=false; });
+$('btnRules').addEventListener('click',()=>{ const g=C&&C.V?C.V.type:prefs.game; $('rulesTitle').textContent=GNAME[g]+'規則'; $('rules2').hidden=g!=='big2'; $('rules7').hidden=g!=='seven'; $('rulesMJ').hidden=g!=='mj'; $('rulesBK').hidden=g!=='bk'; $('rulesRM').hidden=g!=='rm'; $('rulesDC').hidden=g!=='dc'; $('rulesCC').hidden=g!=='cc'; $('rulesPR').hidden=g!=='pr'; $('rulesXQ').hidden=g!=='xq'; $('rules').hidden=false; });
 $('btnRulesOk').addEventListener('click',()=>$('rules').hidden=true);
 syncChips(); soundLabel(); applyTheme(); renderProfile(); tickerNext(); resumePrompt();
 

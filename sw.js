@@ -1,6 +1,6 @@
-// 牌搭子 service worker：版本 202612131420
-const CACHE='pdz-202612131420';
-const CORE=["./", "index.html", "peerjs.min.js?v=202612131420", "engine.js?v=202612131420", "seven.js?v=202612131420", "mahjong.js?v=202612131420", "blokus.js?v=202612131420", "rummi.js?v=202612131420", "dice.js?v=202612131420", "darkchess.js?v=202612131420", "pickred.js?v=202612131420", "progress.js?v=202612131420", "app.js?v=202612131420", "icon-180.png", "icon-192.png", "icon-512.png", "maskable-512.png", "manifest.webmanifest"];
+// 牌搭子 service worker：版本 202612201100
+const CACHE='pdz-202612201100';
+const CORE=["./", "index.html", "peerjs.min.js?v=202612201100", "engine.js?v=202612201100", "seven.js?v=202612201100", "mahjong.js?v=202612201100", "blokus.js?v=202612201100", "rummi.js?v=202612201100", "dice.js?v=202612201100", "darkchess.js?v=202612201100", "pickred.js?v=202612201100", "xiangqi.js?v=202612201100", "progress.js?v=202612201100", "app.js?v=202612201100", "icon-180.png", "icon-192.png", "icon-512.png", "maskable-512.png", "manifest.webmanifest"];
 self.addEventListener('install', e=>{ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())); });
 self.addEventListener('activate', e=>{ e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())); });
 self.addEventListener('fetch', e=>{
