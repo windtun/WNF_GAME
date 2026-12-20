@@ -12,7 +12,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}</style>
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}
+.ccacts{grid-template-columns:1fr auto}
+.ccacts:has(#ccStop[hidden]){grid-template-columns:1fr}
+.ccacts #ccStop{padding-inline:14px}
+.cc.tdark{box-shadow:inset 0 0 0 3px #8A3FD6;background:rgba(170,100,255,.25);outline:2px dashed #8A3FD6;outline-offset:-6px}
+.ccrule{text-align:center;font-size:11px;font-weight:700;color:var(--ink-soft);flex:none}
+@media (orientation:landscape) and (max-height:560px){ .ccrule{display:none} }
+</style>
 <title>牌搭子</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1371,6 +1378,10 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
         <span class="lbl">打多久</span>
         <div class="chips" id="mlChips"><button class="chip" data-l="one">單局</button><button class="chip" data-l="round">東風圈</button><button class="chip" data-l="full">一將</button></div>
       </div>
+      <div class="field" id="ccField" hidden>
+        <span class="lbl">暗棋房規（可複選）</span>
+        <div class="chips" id="ccChips"><button class="chip" data-o="chain">連吃</button><button class="chip" data-o="dark">暗吃</button></div>
+      </div>
       <div class="field">
         <span class="lbl">電腦難度</span>
         <div class="chips" id="dChips">
@@ -1416,6 +1427,8 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
         <div class="chips" id="lgChips"><button class="chip" data-g="big2">大老二</button><button class="chip" data-g="seven">排七</button><button class="chip" data-g="mj">麻將</button><button class="chip" data-g="bk">Blokus</button><button class="chip" data-g="rm">拉密</button><button class="chip" data-g="dc">吹牛骰子</button><button class="chip" data-g="cc">暗棋</button><button class="chip" data-g="pr">撿紅點</button></div></div>
       <div class="field" id="llField" hidden><span class="lbl">麻將打多久</span>
         <div class="chips" id="llChips"><button class="chip" data-l="one">單局</button><button class="chip" data-l="round">東風圈</button><button class="chip" data-l="full">一將</button></div></div>
+      <div class="field" id="lcField" hidden><span class="lbl">暗棋房規（可複選）</span>
+        <div class="chips" id="lcChips"><button class="chip" data-o="chain">連吃</button><button class="chip" data-o="dark">暗吃</button></div></div>
       <div class="field"><span class="lbl">幾個人（不夠的由電腦補）</span>
         <div class="chips" id="lnChips"><button class="chip" data-n="2">2 人</button><button class="chip" data-n="3">3 人</button><button class="chip" data-n="4">4 人</button></div></div>
       <div class="field"><span class="lbl">電腦難度</span>
@@ -1493,7 +1506,8 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
       <div class="ccwrap"><div id="ccBoard"></div></div>
       <div class="bktag" id="ccTag"></div>
       <div id="ccCaps"></div>
-      <div class="ccacts"><button class="candy sun" id="ccHint">提示</button></div>
+      <div class="ccacts"><button class="candy sun" id="ccHint">提示</button><button class="candy red" id="ccStop" hidden>停（不連吃了）</button></div>
+      <div class="ccrule" id="ccRule"></div>
     </div>
     <div id="pr">
       <div class="bkps" id="prPlayers"></div>
@@ -1572,7 +1586,10 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
       ・大小：帥將 &gt; 仕士 &gt; 相象 &gt; 俥車 &gt; 傌馬 &gt; 炮包 &gt; 兵卒。大的或同級可以吃；但兵卒可以吃帥將，帥將不能吃兵卒。<br>
       ・炮包走一格，但要吃子時必須隔一顆棋（翻開或蓋著都算）跳過去吃，距離不限，什麼棋都能吃。<br>
       ・吃光對方，或對方沒棋可走就贏。連續 50 步沒有人翻棋也沒有吃子，就比剩下的子力。<br>
-      ・操作：點蓋著的棋就翻開；點自己的棋，再點亮起來的格子走過去（紅色是可以吃）。
+      ・操作：點蓋著的棋就翻開；點自己的棋，再點亮起來的格子走過去（紅色是可以吃）。<br>
+      ・房規（開局前選，可以都不選）：<br>
+      　<b>連吃</b>：吃到子之後，同一顆棋如果還能吃，可以接著吃，想停就按「停」。<br>
+      　<b>暗吃</b>：可以直接攻擊旁邊蓋著的棋（炮要隔一顆）。翻開後，是對方而且吃得下就吃掉；吃不下或是自己的棋，就只翻開，這步結束。紫色虛線框是可以暗吃的位置。
     </p>
     <p class="note" id="rulesPR" style="color:var(--ink)" hidden>
       ・2～4 人，52 張。2 人每人 12 張、3 人 8 張、4 人 6 張，桌上翻開 4 張，其他當牌堆。<br>
@@ -1719,17 +1736,17 @@ body.aiming .seat .av,body.aiming [id^=mjo] .av,body.aiming #bkPlayers .bkp,body
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="fx"></div>
 
-<script src="peerjs.min.js?v=202610271914"></script>
-<script src="engine.js?v=202610271914"></script>
-<script src="seven.js?v=202610271914"></script>
-<script src="mahjong.js?v=202610271914"></script>
-<script src="blokus.js?v=202610271914"></script>
-<script src="rummi.js?v=202610271914"></script>
-<script src="dice.js?v=202610271914"></script>
-<script src="darkchess.js?v=202610271914"></script>
-<script src="pickred.js?v=202610271914"></script>
-<script src="progress.js?v=202610271914"></script>
-<script src="app.js?v=202610271914"></script>
+<script src="peerjs.min.js?v=202612131420"></script>
+<script src="engine.js?v=202612131420"></script>
+<script src="seven.js?v=202612131420"></script>
+<script src="mahjong.js?v=202612131420"></script>
+<script src="blokus.js?v=202612131420"></script>
+<script src="rummi.js?v=202612131420"></script>
+<script src="dice.js?v=202612131420"></script>
+<script src="darkchess.js?v=202612131420"></script>
+<script src="pickred.js?v=202612131420"></script>
+<script src="progress.js?v=202612131420"></script>
+<script src="app.js?v=202612131420"></script>
 
 </body>
 </html>

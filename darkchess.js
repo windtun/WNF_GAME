@@ -3,7 +3,10 @@
    第一個翻棋的人，翻到什麼顏色就是那一方。
    大小：帥將 > 仕士 > 相象 > 俥車 > 傌馬 > 炮包 > 兵卒；大吃小、同級可吃；兵卒可以吃帥將，帥將不能吃兵卒。
    炮包：走一格，但吃子要隔一顆棋（不論翻開與否）跳過去吃，距離不限，任何棋都能吃。
-   吃光對方或對方沒棋可走就贏。連續 50 步沒有翻棋也沒有吃子，就比剩下的子力。 */
+   吃光對方或對方沒棋可走就贏。連續 50 步沒有翻棋也沒有吃子，就比剩下的子力。
+   房規（開局時選）：
+   連吃：吃到子之後，同一顆棋如果還能吃，可以接著吃（也可以按「停」結束）。
+   暗吃：可以直接去吃蓋著的棋：先翻開，是對方而且吃得下就吃掉；吃不下或是自己的棋，就只翻開，這步結束。 */
 (function (root) {
   const W = 4, H = 8, N = 32;
   const TYPES = ['K', 'A', 'E', 'R', 'H', 'C', 'P']; // 帥 仕 相 俥 傌 炮 兵
@@ -16,12 +19,13 @@
     try { const a = new Uint32Array(1), lim = Math.floor(0x100000000 / n) * n; let x; do { crypto.getRandomValues(a); x = a[0]; } while (x >= lim); return x % n; }
     catch (e) { return Math.floor(Math.random() * n); }
   }
-  function newGame() {
+  function newGame(opt) {
+    opt = { chain: !!(opt && opt.chain), dark: !!(opt && opt.dark) };
     const bag = [];
     for (let c = 0; c < 2; c++) TYPES.forEach(t => { for (let k = 0; k < COUNT[t]; k++) bag.push({ t, c, up: false }); });
     for (let i = bag.length - 1; i > 0; i--) { const j = randInt(i + 1); [bag[i], bag[j]] = [bag[j], bag[i]]; }
     return { n: 2, board: bag, color: [null, null], turn: randInt(2), over: false, ver: 0, order: [], last: null, idle: 0, moves: 0,
-      captured: [[], []], status: [null, null], reason: null };
+      captured: [[], []], status: [null, null], reason: null, opt, chain: null };
   }
   const rc = i => [Math.floor(i / W), i % W];
   const idx = (r, c) => (r < 0 || c < 0 || r >= H || c >= W) ? -1 : r * W + c;
@@ -32,11 +36,12 @@
     return RANK[a.t] >= RANK[b.t];
   }
   // 某顏色所有合法步：{k:'flip', i} | {k:'move', from, to, cap}
-  function movesFor(S, col) {
-    const out = [], B = S.board;
+  function movesFor(S, col, only) {
+    const out = [], B = S.board, dark = !!(S.opt && S.opt.dark);
     for (let i = 0; i < N; i++) {
       const p = B[i]; if (!p) continue;
-      if (!p.up) { out.push({ k: 'flip', i }); continue; }
+      if (only != null && i !== only) continue;
+      if (!p.up) { if (only == null) out.push({ k: 'flip', i }); continue; }
       if (col == null || p.c !== col) continue;
       const [r, c] = rc(i);
       DIRS.forEach(([dr, dc]) => {
@@ -44,12 +49,13 @@
         const q = B[j];
         if (!q) out.push({ k: 'move', from: i, to: j, cap: false });
         else if (q.up && q.c !== col && p.t !== 'C' && canEat(p, q)) out.push({ k: 'move', from: i, to: j, cap: true });
+        else if (!q.up && dark && p.t !== 'C') out.push({ k: 'move', from: i, to: j, cap: true, dark: true });
       });
       if (p.t === 'C') DIRS.forEach(([dr, dc]) => {
         let rr = r + dr, cc = c + dc, jumped = false;
         while (idx(rr, cc) >= 0) {
           const q = B[idx(rr, cc)];
-          if (q) { if (!jumped) jumped = true; else { if (q.up && q.c !== col) out.push({ k: 'move', from: i, to: idx(rr, cc), cap: true }); break; } }
+          if (q) { if (!jumped) jumped = true; else { if (q.up && q.c !== col) out.push({ k: 'move', from: i, to: idx(rr, cc), cap: true }); else if (!q.up && dark) out.push({ k: 'move', from: i, to: idx(rr, cc), cap: true, dark: true }); break; } }
           rr += dr; cc += dc;
         }
       });
@@ -57,26 +63,40 @@
     return out;
   }
   const colorOf = (S, p) => S.color[p];
-  function legal(S, p) { return movesFor(S, colorOf(S, p)); }
-  function same(a, b) { return a.k === b.k && (a.k === 'flip' ? a.i === b.i : a.from === b.from && a.to === b.to); }
+  // 連吃中：只能用同一顆棋繼續吃，或「停」
+  function chainMoves(S, p) { return movesFor(S, colorOf(S, p), S.chain).filter(m => m.cap).concat([{ k: 'stop' }]); }
+  function legal(S, p) { return S.chain != null ? chainMoves(S, p) : movesFor(S, colorOf(S, p)); }
+  function same(a, b) { return a.k === b.k && (a.k === 'stop' || (a.k === 'flip' ? a.i === b.i : a.from === b.from && a.to === b.to)); }
   function remaining(S, col) { return S.board.filter(x => x && x.c === col).length; }
   function material(S, col) { return S.board.reduce((a, x) => a + (x && x.c === col ? VAL[x.t] : 0), 0); }
   function act(S, p, m) {
     if (S.over || S.turn !== p) return { err: '還沒輪到你' };
     if (!m || !legal(S, p).some(x => same(x, m))) return { err: '不能這樣走' };
-    const B = S.board; let info = {};
-    if (m.k === 'flip') {
+    const B = S.board; let info = {}, keep = false;
+    if (m.k === 'stop') { info = { stop: true }; S.status[p] = '停'; }
+    else if (m.k === 'flip') {
       const pc = B[m.i]; pc.up = true;
       if (S.color[p] == null) { S.color[p] = pc.c; S.color[1 - p] = 1 - pc.c; }
       S.idle = 0; info = { flip: m.i, piece: { t: pc.t, c: pc.c } };
       S.status[p] = `翻出${NAME[pc.c][pc.t]}`;
+    } else if (B[m.to] && !B[m.to].up) {
+      // 暗吃：先翻開
+      const a = B[m.from], b = B[m.to]; b.up = true; S.idle = 0;
+      const col = S.color[p], ok = b.c !== col && (a.t === 'C' || canEat(a, b));
+      info = { dark: true, piece: { t: b.t, c: b.c }, ok };
+      if (ok) { S.captured[p].push({ t: b.t, c: b.c }); info.cap = { t: b.t, c: b.c }; B[m.to] = a; B[m.from] = null; S.status[p] = `暗吃${NAME[b.c][b.t]}！`; }
+      else S.status[p] = `暗吃翻出${NAME[b.c][b.t]}，沒吃到`;
+      if (ok && S.opt.chain && movesFor(S, col, m.to).some(x => x.cap)) keep = true;
     } else {
       const a = B[m.from], b = B[m.to];
       if (b) { S.captured[p].push({ t: b.t, c: b.c }); S.idle = 0; info = { cap: { t: b.t, c: b.c } }; S.status[p] = `${NAME[a.c][a.t]}吃${NAME[b.c][b.t]}`; }
       else { S.idle++; S.status[p] = `${NAME[a.c][a.t]}走一步`; }
       B[m.to] = a; B[m.from] = null;
+      if (b && S.opt && S.opt.chain && movesFor(S, S.color[p], m.to).some(x => x.cap)) keep = true;
     }
-    S.last = Object.assign({ by: p }, m, info); S.moves++;
+    if (m.k !== 'stop') { S.last = Object.assign({ by: p }, m, info); S.moves++; }
+    if (keep && remaining(S, 1 - S.color[p]) > 0) { S.chain = m.to; info.chain = true; S.status[p] += '，還能連吃'; S.ver++; return { ok: true, info }; }
+    S.chain = null;
     S.turn = 1 - p; S.ver++;
     checkEnd(S);
     return { ok: true, info };
@@ -96,7 +116,7 @@
   }
 
   /* ---------- 電腦：搜尋（普通 2 層、困難 3 層），翻棋用期望值（還沒翻的棋子機率） ---------- */
-  function clone(S) { return { n: 2, board: S.board.map(x => x && { t: x.t, c: x.c, up: x.up }), color: S.color.slice(), turn: S.turn, idle: S.idle }; }
+  function clone(S) { return { n: 2, board: S.board.map(x => x && { t: x.t, c: x.c, up: x.up }), color: S.color.slice(), turn: S.turn, idle: S.idle, opt: { chain: false, dark: false } }; }
   function unknownPool(S) { const m = {}; let tot = 0; S.board.forEach(x => { if (x && !x.up) { const k = x.c + x.t; m[k] = (m[k] || 0) + 1; tot++; } }); return { m, tot }; }
   const dist = (a, b) => { const [r1, c1] = rc(a), [r2, c2] = rc(b); return Math.abs(r1 - r2) + Math.abs(c1 - c2); };
   // 盤面評估（col 的角度）：子力 + 追得到的獵物 − 會被追的危險
@@ -128,6 +148,18 @@
   }
   function scoreMove(S, p, m, depth) {
     const col = S.color[p];
+    if (m.k === 'stop') { const T = clone(S); return -search(T, 1 - col, depth - 1, -Infinity, Infinity); }
+    if (m.dark) {
+      // 暗吃：照還沒翻的棋子機率，算吃到／沒吃到的期望值
+      const { m: pool, tot } = unknownPool(S); let ev = 0; const a = S.board[m.from];
+      Object.keys(pool).forEach(k => {
+        const c = +k[0], t = k[1], pr = pool[k] / tot;
+        const T = clone(S), x = T.board[m.to]; x.t = t; x.c = c; x.up = true;
+        if (c !== col && (a.t === 'C' || canEat(a, x))) { T.board[m.to] = T.board[m.from]; T.board[m.from] = null; }
+        ev += pr * -search(T, 1 - col, depth - 1, -Infinity, Infinity);
+      });
+      return ev;
+    }
     if (m.k === 'flip') {
       const { m: pool, tot } = unknownPool(S); let ev = 0;
       Object.keys(pool).forEach(k => {
@@ -156,7 +188,7 @@
     return best;
   }
 
-  const API = { W, H, N, NAME, RANK, VAL, TYPES, COUNT, IDLE_MAX, newGame, legal, act, aiChoose, movesFor, remaining };
+  const API = { W, H, N, NAME, RANK, VAL, TYPES, COUNT, IDLE_MAX, newGame, legal, act, aiChoose, movesFor, remaining, canEat };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.DarkChess = API;
 })(this);

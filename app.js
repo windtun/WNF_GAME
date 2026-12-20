@@ -130,7 +130,8 @@ let framed=false; try{ framed = window.self!==window.top; }catch(e){ framed=true
 const P2P = MOCK || (!framed && typeof RTCPeerConnection!=='undefined' && !!window.Peer);
 // 每個分頁一個身分（重新整理仍保留），斷線重連時用來找回座位
 const myCid = (()=>{ try{ let c=sessionStorage.getItem('jk_cid'); if(!c){ c='u'+Math.random().toString(36).slice(2,10); sessionStorage.setItem('jk_cid',c); } return c; }catch(e){ return 'u'+Math.random().toString(36).slice(2,10); } })();
-const prefs = Object.assign({n:4, diff:'normal', game:'big2', mjLen:'round'}, store.get('jk_prefs', {}));
+const prefs = Object.assign({n:4, diff:'normal', game:'big2', mjLen:'round', ccOpt:{chain:false, dark:false}}, store.get('jk_prefs', {}));
+if(!prefs.ccOpt || typeof prefs.ccOpt!=='object') prefs.ccOpt={chain:false, dark:false};
 const nick = () => { const v=($('nick').value.trim()||'我').slice(0,8); store.set('jk_nick',v); return v; };
 
 /* ================= 連線層（PeerJS；?mock=1 時用本機模擬） ================= */
@@ -195,7 +196,7 @@ let H = null;
 function rnd(n){ try{ const a=new Uint32Array(1), lim=Math.floor(0x100000000/n)*n; let x; do{ crypto.getRandomValues(a); x=a[0]; }while(x>=lim); return x%n; }catch(e){ return Math.floor(Math.random()*n); } }
 function hostInit(online){
   H = { online, code:null, net:null, conns:new Map(), started:false, timer:null, deadline:0, gid:0, ev:{seq:0},
-        type:prefs.game, n:prefs.n, diff:prefs.diff, mjLen:prefs.mjLen, S:null,
+        type:prefs.game, n:prefs.n, diff:prefs.diff, mjLen:prefs.mjLen, ccOpt:Object.assign({}, prefs.ccOpt), S:null,
         jn:0, seats:[{name:nick(), cid:myCid, human:true, online:true, card:Prog.card(), jn:0}] };
 }
 const humans = () => H.seats.filter(s=>s.human);
@@ -270,7 +271,7 @@ function hostDrop(cid, w, left){
 }
 
 function lobbyInfo(){
-  return { code:H.code, type:H.type, n:H.type==='mj'?4:H.type==='cc'?2:H.n, diff:H.diff, mjLen:H.mjLen,
+  return { code:H.code, type:H.type, n:H.type==='mj'?4:H.type==='cc'?2:H.n, diff:H.diff, mjLen:H.mjLen, ccOpt:H.ccOpt,
     seats: H.seats.map((s,i)=>({name:s.name, kind:(s.card&&PAL[s.card.kind])?s.card.kind:HUMAN_KINDS[i], rp:s.card?s.card.rp:null, wins:s.card?s.card.wins:0, host:i===0, fr:s.card?s.card.fr:'none', tt:s.card?s.card.tt:''})) };
 }
 function broadcastLobby(){
@@ -288,7 +289,7 @@ function hostStart(){
     .concat(BOTS.slice(0, n-hs.length).map(([name,kind])=>({name, kind, human:false, online:true})));
   // 每局重新抽座位：誰先、坐哪、Blokus 拿什麼顏色、麻將誰坐東都不固定
   for(let i=H.seats.length-1;i>0;i--){ const j=rnd(i+1); [H.seats[i],H.seats[j]]=[H.seats[j],H.seats[i]]; }
-  H.S = H.type==='mj' ? MJ.newMatch(H.mjLen) : H.type==='bk' ? K.newGame(n) : H.type==='rm' ? R.newGame(n) : H.type==='dc' ? DC.newGame(n) : H.type==='cc' ? CC.newGame() : H.type==='pr' ? PR.newGame(n) : H.type==='seven' ? X.newGame(n) : B.newGame(n);
+  H.S = H.type==='mj' ? MJ.newMatch(H.mjLen) : H.type==='bk' ? K.newGame(n) : H.type==='rm' ? R.newGame(n) : H.type==='dc' ? DC.newGame(n) : H.type==='cc' ? CC.newGame(H.ccOpt) : H.type==='pr' ? PR.newGame(n) : H.type==='seven' ? X.newGame(n) : B.newGame(n);
   H.lastKey = null;
   H.started = true; H.gid++; H.ev = {seq:0};
   hostSchedule(true);
@@ -313,7 +314,7 @@ function viewFor(si){
     timed: !!H.deadline, left: H.deadline ? Math.max(0, H.deadline-Date.now()) : 0, online: H.online };
   if(H.type==='mj') Object.assign(V, mjView(si));
   else if(H.type==='bk') Object.assign(V, {N:S.N, duo:S.duo, starts:S.starts, board:S.board, pieces:S.left, first:S.first, out:S.out, last:S.last, score:S.score, status:S.status});
-  else if(H.type==='cc') Object.assign(V, {board:S.board.map(x=>x?(x.up?{t:x.t,c:x.c,up:true}:{up:false}):null), color:S.color.slice(), last:S.last, idle:S.idle, captured:S.captured, status:S.status.slice(), reason:S.reason});
+  else if(H.type==='cc') Object.assign(V, {board:S.board.map(x=>x?(x.up?{t:x.t,c:x.c,up:true}:{up:false}):null), color:S.color.slice(), last:S.last, idle:S.idle, captured:S.captured, status:S.status.slice(), reason:S.reason, chain:S.chain==null?null:S.chain, opt:S.opt||{}});
   else if(H.type==='pr') Object.assign(V, {table:S.table.slice(), pile:S.pile.length, taken:S.taken.map(t=>t.length), pts:S.taken.map((_,i)=>PR.scoreOf(S,i)), takenAll:S.taken, last:S.last, status:S.status.slice(), score:S.score});
   else if(H.type==='dc') Object.assign(V, {lives:S.lives.slice(), bid:S.bid, ones:S.ones, phase:S.phase, status:S.status.slice(), round:S.round,
     reveal: S.reveal, minQ:DC.minQ(S), total:DC.totalDice(S), bids:S.bids.slice(-8)});
@@ -400,8 +401,8 @@ function applyAct(si, a){
     if(a.k==='draw'){ r=R.draw(S,si); ev.k='draw'; }
     else { r=R.commit(S, si, a.table); ev.k='play'; ev.n=r.n; ev.win=r.win; }
   } else if(H.type==='cc'){
-    const m=a.m||{}; const mm = m.k==='flip' ? {k:'flip', i:m.i|0} : {k:'move', from:m.from|0, to:m.to|0};
-    r=CC.act(S, si, mm); if(!r.err){ ev.k = mm.k==='flip' ? 'flip' : r.info.cap ? 'cap' : 'move'; ev.info=r.info; }
+    const m=a.m||{}; const mm = m.k==='stop' ? {k:'stop'} : m.k==='flip' ? {k:'flip', i:m.i|0} : {k:'move', from:m.from|0, to:m.to|0};
+    r=CC.act(S, si, mm); if(!r.err){ ev.k = mm.k==='stop' ? 'stop' : mm.k==='flip' ? 'flip' : r.info.dark ? (r.info.ok?'darkok':'darkfail') : r.info.cap ? 'cap' : 'move'; ev.info=r.info; }
   } else if(H.type==='pr'){
     r=PR.play(S, si, a.card|0, a.target==null?null:a.target|0); ev.k='pr'; ev.gain=r.gain||0;
   } else if(H.type==='dc'){
@@ -476,14 +477,14 @@ function hostSaveNow(){
   if(hostDone()){ hostClear(); return; }
   try{
     const seats=H.seats.map(s=>({name:s.name, cid:s.cid, human:s.human, card:s.card, jn:s.jn, kind:s.kind, me:s.cid===myCid}));
-    localStorage.setItem(RESUME_KEY, JSON.stringify({v:1, at:Date.now(), online:H.online, code:H.code, type:H.type, n:H.n, diff:H.diff, mjLen:H.mjLen, gid:H.gid, jn:H.jn, ev:H.ev, seats, S:H.S}));
+    localStorage.setItem(RESUME_KEY, JSON.stringify({v:1, at:Date.now(), online:H.online, code:H.code, type:H.type, n:H.n, diff:H.diff, mjLen:H.mjLen, ccOpt:H.ccOpt, gid:H.gid, jn:H.jn, ev:H.ev, seats, S:H.S}));
   }catch(e){}
 }
 function hostClear(){ clearTimeout(saveT); try{ localStorage.removeItem(RESUME_KEY); }catch(e){} }
 function resumeData(){ try{ const d=JSON.parse(localStorage.getItem(RESUME_KEY)||'null'); if(!d || d.v!==1 || Date.now()-d.at > 3*3600000) return null; return d; }catch(e){ return null; } }
 function resumeGame(d){
   Snd.init(); newC('host'); hostInit(d.online);
-  Object.assign(H, {type:d.type, n:d.n, diff:d.diff, mjLen:d.mjLen, gid:d.gid, jn:d.jn||0, ev:d.ev||{seq:0}, S:d.S, started:true});
+  Object.assign(H, {type:d.type, n:d.n, diff:d.diff, mjLen:d.mjLen, ccOpt:d.ccOpt||{}, gid:d.gid, jn:d.jn||0, ev:d.ev||{seq:0}, S:d.S, started:true});
   const now=Date.now();
   H.seats=d.seats.map(s=>Object.assign({}, s, s.me ? {cid:myCid, online:true, card:Prog.card()} : {online:!s.human, offAt: s.human ? now : 0}));
   H.seats.forEach(s=>delete s.me);
@@ -2264,13 +2265,16 @@ function ccPiece(x, cls=''){
   if(!x.up) return `<span class="ccp down ${cls}"><i></i></span>`;
   return `<span class="ccp ${x.c?'blk':'red'} ${cls}"><b>${CC.NAME[x.c][x.t]}</b></span>`;
 }
-function ccLocal(){ const V=C.V; return {board:V.board.map(x=>x&&(x.up?{t:x.t,c:x.c,up:true}:{t:'P',c:0,up:false})), color:V.color}; }
-function ccTargets(from){ const V=C.V, col=V.color[V.me]; if(col==null) return []; return CC.movesFor(ccLocal(), col).filter(m=>m.k==='move' && m.from===from); }
+function ccLocal(){ const V=C.V; return {board:V.board.map(x=>x&&(x.up?{t:x.t,c:x.c,up:true}:{t:'P',c:0,up:false})), color:V.color, opt:V.opt||{}}; }
+function ccTargets(from){ const V=C.V, col=V.color[V.me]; if(col==null) return []; return CC.movesFor(ccLocal(), col).filter(m=>m.k==='move' && m.from===from && (V.chain==null || m.cap)); }
+function ccRuleTxt(o){ o=o||{}; const r=[o.chain&&'連吃', o.dark&&'暗吃'].filter(Boolean); return r.length ? r.join('＋') : '標準規則'; }
 function renderCC(){
   const V=C.V, me=V.me, myTurn=V.turn===me && !V.over;
   $('game').classList.toggle('myturn', myTurn); $('game').classList.toggle('waiting', !myTurn && !V.over);
   if(!C.cc || C.cc.ver!==V.ver) C.cc={ver:V.ver, sel: C.cc && C.cc.ver===V.ver ? C.cc.sel : null};
   if(!myTurn) C.cc.sel=null;
+  const chaining = myTurn && V.chain!=null;
+  if(chaining) C.cc.sel=V.chain;
   $('ccPlayers').innerHTML = V.players.map((p,i)=>{ const col=V.color[i];
     return `<div class="bkp ${V.turn===i&&!V.over?'turn':''} ${i===me?'me':''}" style="--pc:${col==null?'#9AA1AE':col?'#1B1B3A':'#E8433F'}">
     <span class="bkav">${avatar(p.kind)}</span><span class="bkn">${esc(i===me?'我':p.name)}</span>
@@ -2280,37 +2284,46 @@ function renderCC(){
   const myCol=V.color[me];
   let h='';
   for(let i=0;i<32;i++){ const x=V.board[i], r=Math.floor(i/4), c=i%4;
-    const can = myTurn && x && (!x.up || (myCol!=null && x.c===myCol));
-    h+=`<div class="cc ${mark.has(i)?'last':''} ${C.cc.sel===i?'sel':''} ${tset.has(i)?(tset.get(i).cap?'tcap':'tgo'):''} ${can?'can':''}" data-i="${i}" style="--r:${r};--c:${c}">${ccPiece(x, L&&L.to===i&&L.k==='move'?'moved':L&&L.k==='flip'&&L.i===i?'flipped':'')}</div>`; }
+    const can = myTurn && !chaining && x && (!x.up || (myCol!=null && x.c===myCol));
+    h+=`<div class="cc ${mark.has(i)?'last':''} ${C.cc.sel===i?'sel':''} ${tset.has(i)?(tset.get(i).dark?'tdark':tset.get(i).cap?'tcap':'tgo'):''} ${can?'can':''}" data-i="${i}" style="--r:${r};--c:${c}">${ccPiece(x, L&&L.to===i&&L.k==='move'?'moved':L&&L.k==='flip'&&L.i===i?'flipped':'')}</div>`; }
   $('ccBoard').innerHTML=h;
   const capRow = pi => (V.captured[pi]||[]).map(x=>ccPiece(Object.assign({up:true},x),'cm')).join('');
   $('ccCaps').innerHTML = `<div><span class="cl">我吃掉</span>${capRow(me)||'<i class="note">還沒有</i>'}</div><div><span class="cl">被吃掉</span>${capRow(1-me)||'<i class="note">還沒有</i>'}</div>`;
-  const tag = V.over ? (V.reason||'這局結束') : myTurn ? (myCol==null ? '點一顆蓋著的棋翻開，翻到的顏色就是你的' : C.cc.sel!=null ? (tg.length?'點亮起來的格子走過去，或點別顆':'這顆現在不能走，換一顆') : `你是${CC_COLN[myCol]}：翻一顆，或點自己的棋移動`) : `等 ${esc(V.players[V.turn].name)}…`;
+  const tag = V.over ? (V.reason||'這局結束') : chaining ? '<b>連吃！</b>點紅框再吃一顆，或按「停」' : myTurn ? (myCol==null ? '點一顆蓋著的棋翻開，翻到的顏色就是你的' : C.cc.sel!=null ? (tg.length?'點亮起來的格子走過去，或點別顆':'這顆現在不能走，換一顆') : `你是${CC_COLN[myCol]}：翻一顆，或點自己的棋移動`) : `等 ${esc(V.players[V.turn].name)}…`;
   $('ccTag').innerHTML = tag + (V.idle>=30&&!V.over?` · <span class="prep">${CC.IDLE_MAX-V.idle} 步內沒翻沒吃就比子力</span>`:'') + (myTurn&&V.timed?' <span class="tleft"></span>':'');
   $('ccHint').disabled=!myTurn;
+  $('ccStop').hidden=!chaining;
+  $('ccRule').textContent='房規：'+ccRuleTxt(V.opt);
 }
 $('ccBoard').addEventListener('click', e=>{
   const cell=e.target.closest('.cc'); const V=C&&C.V; if(!cell||!V||V.turn!==V.me||V.over) return;
   const i=+cell.dataset.i, x=V.board[i], myCol=V.color[V.me];
   if(C.cc.sel!=null){ const m=ccTargets(C.cc.sel).find(t=>t.to===i); if(m){ sendAct({k:'cc', m:{k:'move', from:m.from, to:m.to}}); C.cc.sel=null; return; } }
+  if(V.chain!=null){ toast('連吃中：只能用這顆再吃，或按「停」'); return; }
   if(x && !x.up){ C.cc.sel=null; sendAct({k:'cc', m:{k:'flip', i}}); return; }
   if(x && x.up && myCol!=null && x.c===myCol){ C.cc.sel = C.cc.sel===i ? null : i; Snd.tap(); renderCC(); return; }
   if(x && x.up && myCol!=null && x.c!==myCol){ toast(C.cc.sel!=null?'吃不到這顆（比牠小，或炮沒隔一顆）':'先點自己的棋'); return; }
   C.cc.sel=null; renderCC();
 });
 $('ccHint').addEventListener('click', ()=>{
-  const V=C.V, S={n:2, board:V.board.map(x=>x&&(x.up?{t:x.t,c:x.c,up:true}:null)), color:V.color, turn:V.me, idle:V.idle, moves:1};
+  const V=C.V, S={n:2, board:V.board.map(x=>x&&(x.up?{t:x.t,c:x.c,up:true}:null)), color:V.color, turn:V.me, idle:V.idle, moves:1, opt:V.opt||{}, chain:V.chain};
   // 蓋著的棋：用剩下沒出現的棋隨機補上，讓電腦算期望值
   const seen={}; V.board.forEach(x=>{ if(x&&x.up){ const k=x.c+x.t; seen[k]=(seen[k]||0)+1; } }); V.captured.forEach(cs=>cs.forEach(x=>{ const k=x.c+x.t; seen[k]=(seen[k]||0)+1; }));
   const bag=[]; [0,1].forEach(c=>CC.TYPES.forEach(t=>{ for(let k=(seen[c+t]||0);k<CC.COUNT[t];k++) bag.push({t,c}); }));
   V.board.forEach((x,i)=>{ if(x&&!x.up){ const b=bag.splice(Math.floor(Math.random()*bag.length),1)[0]||{t:'P',c:0}; S.board[i]={t:b.t,c:b.c,up:false}; } });
   const m=CC.aiChoose(S, V.me, 'hard'); if(!m) return;
+  if(m.k==='stop'){ toast('建議：停，不要再吃了'); return; }
   if(m.k==='flip'){ toast('建議：翻開亮起來的那顆'); flashCell(m.i); }
   else { C.cc.sel=m.from; renderCC(); toast('建議走亮起來的這步'); flashCell(m.to); }
 });
+$('ccStop').addEventListener('click', ()=>{ const V=C&&C.V; if(!V||V.turn!==V.me||V.chain==null) return; sendAct({k:'cc', m:{k:'stop'}}); });
 function flashCell(i){ const el=$('ccBoard').children[i]; if(el){ el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint'); } }
 function ccEv(ev){
+  if(ev.info && ev.info.chain) setTimeout(()=>fx('連吃！', true), 250);
   if(ev.k==='flip'){ try{ Snd.tone(520,.06,{type:'square',vol:.05}); Snd.tone(880,.08,{type:'triangle',vol:.06,at:.06}); }catch(e){} }
+  else if(ev.k==='darkok'){ Snd.play(); const x=ev.info.cap; fx(`暗吃${CC.NAME[x.c][x.t]}！`, true); }
+  else if(ev.k==='darkfail'){ Snd.tone(220,.15,{type:'square',vol:.05}); const x=ev.info.piece; toast(`暗吃翻出${CC.NAME[x.c][x.t]}，沒吃到`, 1800); }
+  else if(ev.k==='stop') Snd.tap();
   else if(ev.k==='cap'){ Snd.play(); const x=ev.info.cap; if(x && (x.t==='K')) fx(`${CC.NAME[x.c][x.t]}被吃了！`); else if(x && VAL_CC(x)>=18) fx(`吃${CC.NAME[x.c][x.t]}！`, true); }
   else Snd.tap();
 }
@@ -2365,6 +2378,8 @@ function syncChips(){
   document.querySelectorAll('#nChips .chip').forEach(b=>{ b.disabled = prefs.game==='mj'||prefs.game==='cc'; if(prefs.game==='mj') b.setAttribute('aria-pressed', b.dataset.n==='4'); if(prefs.game==='cc') b.setAttribute('aria-pressed', b.dataset.n==='2'); });
   document.querySelectorAll('#mlChips .chip').forEach(b=>b.setAttribute('aria-pressed', b.dataset.l===prefs.mjLen));
   $('mlField').hidden = prefs.game!=='mj';
+  $('ccField').hidden = prefs.game!=='cc';
+  document.querySelectorAll('#ccChips .chip').forEach(b=>b.setAttribute('aria-pressed', !!prefs.ccOpt[b.dataset.o]));
   statLine();
 }
 function statLine(){
@@ -2397,6 +2412,8 @@ function showLobby(L){
   document.querySelectorAll('#lnChips .chip').forEach(b=>{ b.setAttribute('aria-pressed', +b.dataset.n===n); b.disabled=!isHost || +b.dataset.n<hs.length || L.type==='mj' || L.type==='cc'; });
   document.querySelectorAll('#llChips .chip').forEach(b=>{ b.setAttribute('aria-pressed', b.dataset.l===L.mjLen); b.disabled=!isHost; });
   $('llField').hidden = L.type!=='mj';
+  $('lcField').hidden = L.type!=='cc';
+  document.querySelectorAll('#lcChips .chip').forEach(b=>{ b.setAttribute('aria-pressed', !!(L.ccOpt&&L.ccOpt[b.dataset.o])); b.disabled=!isHost; });
   document.querySelectorAll('#ldChips .chip').forEach(b=>{ b.setAttribute('aria-pressed', b.dataset.d===L.diff); b.disabled=!isHost; });
   $('btnGo').hidden = !isHost;
   $('lobbyNote').textContent = isHost
@@ -2515,6 +2532,8 @@ $('gRM').addEventListener('click',()=>{ prefs.game='rm'; syncChips(); Snd.init()
 $('gDC').addEventListener('click',()=>{ prefs.game='dc'; syncChips(); Snd.init(); Snd.tap(); });
 $('gCC').addEventListener('click',()=>{ prefs.game='cc'; syncChips(); Snd.init(); Snd.tap(); });
 $('gPR').addEventListener('click',()=>{ prefs.game='pr'; syncChips(); Snd.init(); Snd.tap(); });
+$('ccChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b) return; prefs.ccOpt[b.dataset.o]=!prefs.ccOpt[b.dataset.o]; store.set('jk_prefs',prefs); syncChips(); Snd.init(); Snd.tap(); });
+$('lcChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b||!H||H.started) return; const o=b.dataset.o; H.ccOpt=Object.assign({}, H.ccOpt||{}); H.ccOpt[o]=!H.ccOpt[o]; prefs.ccOpt=Object.assign({}, H.ccOpt); store.set('jk_prefs',prefs); Snd.tap(); broadcastLobby(); });
 $('mlChips').addEventListener('click', e=>{ const b=e.target.closest('.chip'); if(!b) return; prefs.mjLen=b.dataset.l; syncChips(); Snd.init(); Snd.tap(); });
 ['btnSound1','btnSound2'].forEach(id=>$(id).addEventListener('click',()=>{ Snd.on=!Snd.on; store.set('jk_sound',Snd.on); Snd.init(); soundLabel(); Snd.tap(); }));
 $('btnRules').addEventListener('click',()=>{ const g=C&&C.V?C.V.type:prefs.game; $('rulesTitle').textContent=GNAME[g]+'規則'; $('rules2').hidden=g!=='big2'; $('rules7').hidden=g!=='seven'; $('rulesMJ').hidden=g!=='mj'; $('rulesBK').hidden=g!=='bk'; $('rulesRM').hidden=g!=='rm'; $('rulesDC').hidden=g!=='dc'; $('rulesCC').hidden=g!=='cc'; $('rulesPR').hidden=g!=='pr'; $('rules').hidden=false; });
